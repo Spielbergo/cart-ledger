@@ -1,0 +1,15 @@
+.goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.goal { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); background: var(--card); }
+.goal label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.goal input { width: 110px; }
+.goal progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.answer { font-size: 1.05rem; font-weight: 600; }
+.thin td, .thin th { color: var(--muted); }
+.chart { margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); background: var(--card); }
+.chart figcaption { font-weight: 600; margin-bottom: 8px; }
+.barRow { display: grid; grid-template-columns: minmax(90px, 180px) 1fr 80px; gap: 8px; align-items: center; padding: 3px 0; font-size: 0.85rem; }
+.barRow svg { width: 100%; height: 12px; }
+.barRow b { text-align: right; }
+.track { fill: var(--line); opacity: 0.4; }
+.bar { fill: var(--accent); }
+.negative { fill: var(--danger); }
