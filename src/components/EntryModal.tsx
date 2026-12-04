@@ -72,7 +72,7 @@ export default function EntryModal({ request, hstRate, lastOdometer, vehicleCost
       const found: Form = {};
       if (kind === 'shift') {
         const r = parseShiftText(output, todayISO());
-        const map = { date: r.date, batchPay: r.batchPay, tips: r.tips, boosts: r.boosts, adjustments: r.adjustments, batchCount: r.batchCount, itemCount: r.itemCount, activeHoursOverride: r.activeHours };
+        const map = { date: r.date, startTime: r.startTime, endTime: r.endTime, store: r.store, batchPay: r.batchPay, tips: r.tips, boosts: r.boosts, adjustments: r.adjustments, batchCount: r.batchCount, itemCount: r.itemCount, activeHoursOverride: r.activeHours };
         Object.entries(map).forEach(([k, v]) => v !== undefined && (found[k] = String(v)));
       } else {
         const r = parseReceiptText(output, todayISO());

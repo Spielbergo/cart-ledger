@@ -1,5 +1,10 @@
+import type { Store } from '../types';
+
 export interface ShiftScan {
   date?: string;
+  startTime?: string;
+  endTime?: string;
+  store?: Store;
   batchPay?: number;
   tips?: number;
   boosts?: number;
@@ -39,17 +44,57 @@ function amounts(line: string): number[] {
   return [...line.matchAll(MONEY)].map((m) => (m[1] || m[2] ? -1 : 1) * Number(`${m[3].replace(/,/g, '')}.${m[4]}`));
 }
 
-/** Amount on the labelled line, or on the line right after a label that stands alone. */
-function labelled(lines: string[], label: RegExp): number | undefined {
-  let found: number | undefined;
-  lines.forEach((line, i) => {
-    if (!label.test(line)) return;
+/** Amounts on lines with this label, or on the line right after a label that stands alone. */
+function labelledAll(lines: string[], label: RegExp): number[] {
+  return lines.flatMap((line, i) => {
+    if (!label.test(line)) return [];
     let values = amounts(line);
     if (!values.length && lines[i + 1] && /^[\s+\-−–]*\$/.test(lines[i + 1])) values = amounts(lines[i + 1]);
-    if (values.length) found = (found ?? 0) + values[values.length - 1];
+    return values.slice(-1);
   });
-  return found;
 }
+
+/**
+ * Instacart repeats a figure as a heading and again as a detail line, so the first label that matches wins
+ * and its repeats are not added together. Labels are listed from most to least reliable.
+ */
+function firstLabelled(lines: string[], ...labels: RegExp[]): number | undefined {
+  for (const label of labels) {
+    const found = labelledAll(lines, label);
+    if (found.length) return found[0];
+  }
+  return undefined;
+}
+
+const total = (values: number[]): number | undefined => (values.length ? Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100 : undefined);
+
+/** "1:15pm" to "13:15", taken from the last line that carries the label. */
+function clockTime(lines: string[], label: RegExp): string | undefined {
+  const matches = lines.flatMap((l) => (label.test(l) ? [l.match(/(\d{1,2}):(\d{2})\s*([ap])\.?\s?m/i)] : [])).filter(Boolean);
+  const m = matches[matches.length - 1];
+  if (!m) return undefined;
+  const hour = (Number(m[1]) % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0);
+  return `${String(hour).padStart(2, '0')}:${m[2]}`;
+}
+
+/** Reads only the "Active hours" line, so notices such as "2 hours to decrease tips" are ignored. */
+function activeTime(lines: string[]): number | undefined {
+  const i = lines.findIndex((l) => /active\s*(time|hours?)/i.test(l));
+  if (i < 0) return undefined;
+  let value = lines[i].replace(/^.*?active\s*(time|hours?)\s*:?/i, '').trim();
+  if (!value) value = lines[i + 1] ?? '';
+  const part = (unit: string) => Number(value.match(new RegExp(`(\\d+)\\s*(?:${unit})(?![a-z])`, 'i'))?.[1] ?? 0);
+  const hours = part('h|hrs?|hours?') + part('m|mins?|minutes?') / 60 + part('s|secs?|seconds?') / 3600;
+  const result = hours || Number(value.match(/^\d+(\.\d+)?/)?.[0] ?? 0);
+  return result ? Math.round(result * 100) / 100 : undefined;
+}
+
+const STORE_NAMES: [RegExp, Store][] = [
+  [/superstore/i, 'Superstore Bridgewater'],
+  [/wal-?mart/i, 'Walmart Bridgewater'],
+  [/sobeys/i, 'Sobeys'],
+  [/pharmasave/i, 'Pharmasave'],
+];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -83,29 +128,29 @@ export function parseShiftText(text: string, today: string): ShiftScan {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const scan: ShiftScan = {
     date: parseDate(text, today),
-    batchPay: labelled(lines, /batch\s*(pay|earnings)|instacart\s*(pay|earnings)/i),
-    tips: labelled(lines, /\btips?\b/i),
-    boosts: labelled(lines, /peak\s*(pay|boost)|boosts?\b|promo(tion)?s?\b|incentive|bonus/i),
-    adjustments: labelled(lines, /adjustment/i),
+    batchPay: firstLabelled(lines, /batch\s*pay/i, /batch\s*earnings|instacart\s*(pay|earnings)/i),
+    // A tips summary line wins. Without one, the per-order tips are added up.
+    tips: firstLabelled(lines, /^(customer\s+|total\s+)?tips?\b/i) ?? total(labelledAll(lines, /\btips?\b/i)),
+    boosts: total(labelledAll(lines, /peak\s*(pay|boost)|boosts?\b|promo(tion)?s?\b|incentive|bonus/i)),
+    adjustments: total(labelledAll(lines, /adjustment/i)),
+    activeHours: activeTime(lines),
+    // The header, e.g. "Monday, November 30, 1:15pm", is the fallback start time.
+    startTime: clockTime(lines, /accepted/i) ?? clockTime(lines, /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,/i),
+    endTime: clockTime(lines, /drop[\s-]*off|delivered/i),
+    store: STORE_NAMES.find(([pattern]) => pattern.test(text))?.[1],
   };
-  const batches = text.match(/(\d+)\s*batch(?:es)?\b(?!\s*(pay|earn))/i) ?? text.match(/\bbatches\b\s*[:\-]?\s*(\d+)/i);
+  const batches =
+    text.match(/(\d+)\s*batch(?:es)?\b(?!\s*(pay|earn))/i) ??
+    text.match(/\bbatches\b\s*[:\-]?\s*(\d+)/i) ??
+    text.match(/^\s*(\d+)\s+(?:shop\s*(?:and|&)\s*deliver|delivery\s*only|full\s*service|shop\s*only)/im);
   if (batches) scan.batchCount = Number(batches[1]);
-  const items = text.match(/(\d+)\s*(?:items|units)\b/i) ?? text.match(/\b(?:items|units)\b\s*[:\-]?\s*(\d+)/i);
-  if (items) scan.itemCount = Number(items[1]);
-  const hm = text.match(/(\d{1,2})\s*h(?:rs?|ours?)?\b\s*(?:(\d{1,2})\s*m(?:in(?:ute)?s?)?\b)?/i);
-  const activeLine = lines.find((l) => /active\s*(time|hours)/i.test(l));
-  const decimal = activeLine?.match(/(\d+\.\d+)/);
-  if (decimal) scan.activeHours = Number(decimal[1]);
-  else if (hm) scan.activeHours = Math.round((Number(hm[1]) + Number(hm[2] ?? 0) / 60) * 100) / 100;
-  else {
-    const mins = text.match(/(\d{1,3})\s*min(?:ute)?s?\b/i);
-    if (mins) scan.activeHours = Math.round((Number(mins[1]) / 60) * 100) / 100;
-  }
+  // The same order line appears at pickup and drop off, so take the largest rather than the sum.
+  const items = [...text.matchAll(/(\d+)\s*items\b/gi)].map((m) => Number(m[1]));
+  const itemLabel = text.match(/\b(?:items|units)\b\s*[:\-]\s*(\d+)/i) ?? text.match(/(\d+)\s*units\b/i);
+  if (items.length) scan.itemCount = Math.max(...items);
+  else if (itemLabel) scan.itemCount = Number(itemLabel[1]);
   // With no labelled breakdown, offer a lone total as batch pay for the user to split.
-  if (scan.batchPay === undefined && scan.tips === undefined) {
-    const total = labelled(lines, /total|earnings/i);
-    if (total !== undefined) scan.batchPay = total;
-  }
+  if (scan.batchPay === undefined && scan.tips === undefined) scan.batchPay = firstLabelled(lines, /total|earnings/i);
   return scan;
 }
 
