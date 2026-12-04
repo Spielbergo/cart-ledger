@@ -4,14 +4,15 @@ import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'fire
 import { firebase } from './firebase';
 import { useCloudData } from './useCloudData';
 import { claimAutoReload, isStorageError } from './utils/recover';
-import { BarChart3, Calendar, Database, FileText, Plus, Receipt, Upload, Download } from 'lucide-react';
-import type { AnyEntry, AppData, DayWeather, EntryKind, ExpenseEntry, MileageEntry, Settings, ShiftEntry } from './types';
+import { BarChart3, Calendar, Scale, Database, FileText, Plus, Receipt, Upload, Download } from 'lucide-react';
+import type { AnyEntry, AppData, DayWeather, EntryKind, ExpenseEntry, MileageEntry, Settings, ShiftEntry, OffReason } from './types';
 import { buildDays, yearContext } from './utils/analytics';
 import { download } from './utils/csv';
 import { buildDemo } from './utils/demo';
 import { todayISO } from './utils/format';
 import { emptyData, parseData } from './utils/storage';
 import { fetchHistory, loadWeatherCache, needsFetch, saveWeatherCache } from './utils/weather';
+import BatchCheck from './components/BatchCheck';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import CalendarView from './components/CalendarView';
 import EntryList from './components/EntryList';
@@ -20,10 +21,11 @@ import ThemeSelect from './components/ThemeSelect';
 import TaxSummary from './components/TaxSummary';
 import WeatherBanner from './components/WeatherBanner';
 
-type Tab = 'calendar' | 'log' | 'insights' | 'tax';
+type Tab = 'calendar' | 'check' | 'log' | 'insights' | 'tax';
 const KEYS = { shift: 'shifts', mileage: 'mileage', expense: 'expenses' } as const;
 const TABS = [
   ['calendar', 'Calendar', Calendar],
+  ['check', 'Check', Scale],
   ['log', 'Log', Receipt],
   ['insights', 'Insights', BarChart3],
   ['tax', 'Tax', FileText],
@@ -52,7 +54,7 @@ export default function App({ user }: { user: User }) {
   // Tag every logged date, plus the month being viewed, with real weather.
   const wantedKey = useMemo(() => {
     const today = todayISO();
-    const dates = new Set([...data.shifts, ...data.mileage, ...data.expenses].map((e) => e.date));
+    const dates = new Set([...data.shifts, ...data.mileage, ...data.expenses, ...data.offdays].map((e) => e.date));
     for (let d = 1; d <= 31; d++) {
       const iso = `${month}-${String(d).padStart(2, '0')}`;
       if (!Number.isNaN(Date.parse(iso)) && new Date(`${iso}T00:00:00Z`).toISOString().startsWith(iso)) dates.add(iso);
@@ -96,7 +98,7 @@ export default function App({ user }: { user: User }) {
     setRequest(null);
   };
 
-  const hasData = data.shifts.length + data.mileage.length + data.expenses.length > 0;
+  const hasData = data.shifts.length + data.mileage.length + data.expenses.length + data.offdays.length > 0;
 
   const loadDemo = () => {
     if (hasData && !window.confirm('This permanently replaces your cloud records on every device with invented demo data. Export a backup first. Continue?')) return;
@@ -130,6 +132,9 @@ export default function App({ user }: { user: User }) {
     attempted.current.clear();
     setMessage('All data erased.');
   };
+
+  const onMark = (date: string, reason: OffReason | null) =>
+    change((d) => ({ ...d, offdays: [...d.offdays.filter((o) => o.date !== date), ...(reason ? [{ id: date, date, reason }] : [])] }));
 
   const logOut = async () => {
     const { auth, db } = firebase!;
@@ -204,9 +209,10 @@ export default function App({ user }: { user: User }) {
         {tab === 'calendar' && (
           <>
             <WeatherBanner />
-            <CalendarView data={data} days={days} weather={weather} month={month} onMonth={setMonth} onAdd={(date) => setRequest({ kind: 'shift', date })} onEdit={onEdit} onDelete={onDelete} />
+            <CalendarView data={data} days={days} weather={weather} month={month} onMonth={setMonth} onMark={onMark} onAdd={(date) => setRequest({ kind: 'shift', date })} onEdit={onEdit} onDelete={onDelete} />
           </>
         )}
+        {tab === 'check' && <BatchCheck data={data} onSettings={onSettings} onMark={onMark} />}
         {tab === 'log' && (
           <section>
             <div className="toolbar">

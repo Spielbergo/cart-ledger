@@ -7,7 +7,7 @@ export function buildDemo(today: string): { data: AppData; weather: Record<strin
   let seed = 4437;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const between = (a: number, b: number) => a + rand() * (b - a);
-  const data: AppData = { version: 1, shifts: [], mileage: [], expenses: [], settings: { ...defaultSettings, odometers: {} } };
+  const data: AppData = { version: 1, shifts: [], mileage: [], expenses: [], offdays: [], settings: { ...defaultSettings, odometers: {} } };
   const weather: Record<string, DayWeather> = {};
   const stores: Store[] = ['Superstore Bridgewater', 'Superstore Bridgewater', 'Walmart Bridgewater', 'Sobeys', 'Pharmasave'];
   const yearStartOdo: Record<string, number> = {};
@@ -74,6 +74,8 @@ export function buildDemo(today: string): { data: AppData; weather: Record<strin
       odo += km;
       sinceFill += km;
     }
+    // Some days without a shift are marked as no-delivery days.
+    if (i > 0 && !data.shifts.some((x) => x.date === date) && rand() < 0.5) data.offdays.push({ id: date, date, reason: rand() < 0.5 ? 'none' : 'not-worth' });
     if (sinceFill > 430) {
       const litres = round2((sinceFill * between(8.1, 9.2)) / 100);
       const price = round2(between(1.52, 1.68));

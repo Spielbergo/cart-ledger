@@ -22,3 +22,4 @@
   .net { font-size: 0.82rem; }
   .top, .badge { font-size: 0.62rem; }
 }
+.off { font-size: 0.68rem; font-style: italic; color: var(--muted); }

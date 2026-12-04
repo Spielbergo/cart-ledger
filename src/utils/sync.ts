@@ -1,6 +1,6 @@
 import type { AppData, Settings } from '../types';
 
-export const COLLECTIONS = ['shifts', 'mileage', 'expenses'] as const;
+export const COLLECTIONS = ['shifts', 'mileage', 'expenses', 'offdays'] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
 export type Write =

@@ -51,6 +51,15 @@ export interface ExpenseEntry {
   fullTank?: boolean;
 }
 
+export type OffReason = 'none' | 'not-worth';
+
+/** A day you were available but took nothing. The id is the date, so a day is marked once. */
+export interface OffDay {
+  id: string;
+  date: string;
+  reason: OffReason;
+}
+
 export interface YearOdometer {
   start: number | null;
   current: number | null;
@@ -66,6 +75,12 @@ export interface Settings {
   /** Pump price used with it, in $/L. 0 means use the average from receipts. */
   fuelPrice: number;
   hstRegistered: boolean;
+  /** Batch check thresholds and time assumptions. */
+  minHourly: number;
+  minPerKm: number;
+  minutesPerItem: number;
+  driveSpeed: number; // km/h
+  minutesPerOrder: number;
   odometers: Record<string, YearOdometer>;
 }
 
@@ -85,6 +100,7 @@ export interface AppData {
   shifts: ShiftEntry[];
   mileage: MileageEntry[];
   expenses: ExpenseEntry[];
+  offdays: OffDay[];
   settings: Settings;
 }
 

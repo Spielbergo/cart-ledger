@@ -57,6 +57,9 @@ To make Google more reliable, serve the Firebase sign-in helper from your own do
   Without start and current odometer readings, vehicle costs are left out of net.
 - Fuel economy: full tank to full tank, using odometer readings entered with fuel purchases.
 - With a car consumption entered on Insights, daily net costs fuel as km x L/100km x price. Tax figures still use receipts.
+- Batch check: net = offered pay minus km x cost per km. Time = driving + items x minutes + minutes per order.
+  Skip if a target is missed by more than 20 percent, borderline if missed by less.
+- Marked no-delivery days do not break streaks and are not counted in averages.
 - Weekday figures average per day worked. Window and store figures average per shift.
 - Dates newer than 7 days use Open-Meteo forecast data and are replaced later by archive data.
 

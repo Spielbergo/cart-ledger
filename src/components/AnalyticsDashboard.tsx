@@ -1,6 +1,6 @@
 import { Flame } from 'lucide-react';
 import type { AppData, DayWeather, Settings } from '../types';
-import { byStore, byWeather, byWeekday, byWindow, fuelEfficiency, pacing, yearContext, type DaySummary, type GroupStat } from '../utils/analytics';
+import { byStore, byWeather, offDayStats, byWeekday, byWindow, fuelEfficiency, pacing, yearContext, type DaySummary, type GroupStat } from '../utils/analytics';
 import { money, num, pct, todayISO } from '../utils/format';
 import { BarList } from './Charts';
 import TrendCharts from './TrendCharts';
@@ -53,6 +53,7 @@ export default function AnalyticsDashboard({ data, days, weather, onSettings }: 
   const fuel = fuelEfficiency(data.expenses);
   const ctx = yearContext(data, today.slice(0, 4));
   const [dry, wet] = wx;
+  const off = offDayStats(data);
   const bestDay = winner(weekday);
   const bestWindow = winner(windows);
   const tagged = data.shifts.filter((x) => weather[x.date]);
@@ -142,6 +143,20 @@ export default function AnalyticsDashboard({ data, days, weather, onSettings }: 
       <BarList title="Average gross per shift" rows={stores.map((r) => ({ label: r.label, value: r.avgGross }))} format={money} />
       <StatTable rows={stores} first="Store" unit="Shifts" />
       <p className="muted">Faded rows have fewer than {MIN_SAMPLE} samples and are not used for the headline answers.</p>
+
+      <h2>Days without deliveries</h2>
+      <div className="stats">
+        <div><small>Days worked</small><strong className="num">{off.worked}</strong></div>
+        <div><small>No offers</small><strong className="num">{off.none}</strong></div>
+        <div><small>Offers not worth it</small><strong className="num">{off.notWorth}</strong></div>
+      </div>
+      <div className="tableWrap">
+        <table>
+          <thead><tr><th>Day</th><th>Worked</th><th>No offers</th><th>Not worth it</th></tr></thead>
+          <tbody>{off.rows.map((r) => <tr key={r.day}><th scope="row">{r.day}</th><td>{r.worked}</td><td>{r.none}</td><td>{r.notWorth}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <p className="muted">Mark days on the Calendar tab. Averages above cover days worked only.</p>
 
       <TrendCharts data={data} days={days} today={today} />
     </section>

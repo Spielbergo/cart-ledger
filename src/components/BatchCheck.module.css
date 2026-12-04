@@ -1,0 +1,4 @@
+.verdict { margin: 16px 0 0; padding: 14px; border: 2px solid; font-size: 1.5rem; font-weight: 700; text-align: center; }
+.take { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.borderline { border-style: dashed; border-color: var(--ink); }
+.skip { border-color: var(--danger); color: var(--danger); }

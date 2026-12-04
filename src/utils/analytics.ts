@@ -246,11 +246,13 @@ export function pacing(data: AppData, days: Map<string, DaySummary>, today: stri
   const elapsed = Number(today.slice(8));
   const total = daysInMonth(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1);
   // A streak stays alive until a full day passes without meeting the rule.
+  // Marked no-delivery days neither count nor break it.
+  const off = new Set(data.offdays.map((o) => o.date));
   const streak = (met: (d: string) => boolean) => {
     let d = met(today) ? today : addDays(today, -1);
     let n = 0;
-    while (met(d)) {
-      n++;
+    while (met(d) || off.has(d)) {
+      if (met(d)) n++;
       d = addDays(d, -1);
     }
     return n;
@@ -355,4 +357,17 @@ export function heatmap(shifts: ShiftEntry[]) {
       return { count: list.length, hourly: ratio(sum(list, shiftGross), sum(list, shiftHours)) };
     }),
   }));
+}
+
+/** Marked days by weekday. A day that also has a shift is not counted. */
+export function offDayStats(data: AppData) {
+  const worked = new Set(data.shifts.map((s) => s.date));
+  const off = data.offdays.filter((o) => !worked.has(o.date));
+  const rows = WEEKDAYS.map((day, i) => {
+    const list = off.filter((o) => weekdayIndex(o.date) === i);
+    const none = list.filter((o) => o.reason === 'none').length;
+    const workedDays = new Set(data.shifts.filter((s) => weekdayIndex(s.date) === i).map((s) => s.date)).size;
+    return { day, none, notWorth: list.length - none, worked: workedDays };
+  });
+  return { rows, none: off.filter((o) => o.reason === 'none').length, notWorth: off.filter((o) => o.reason === 'not-worth').length, worked: worked.size };
 }
