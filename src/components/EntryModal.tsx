@@ -5,6 +5,7 @@ import { shiftGross, shiftHours } from '../utils/analytics';
 import { money, num, pct, round2, todayISO } from '../utils/format';
 import { parseReceiptText, parseShiftText, recognize } from '../utils/ocr';
 import { newId } from '../utils/storage';
+import BulkImport from './BulkImport';
 import Modal from './Modal';
 import s from './EntryModal.module.css';
 
@@ -20,6 +21,8 @@ interface Props {
   lastOdometer: number | null;
   vehicleCostPerKm: (date: string) => number;
   onSave: (kind: EntryKind, entry: AnyEntry) => void;
+  shifts: ShiftEntry[];
+  onSaveShifts: (entries: ShiftEntry[]) => void;
   onClose: () => void;
 }
 
@@ -39,7 +42,7 @@ function initialForm({ kind, date, entry }: EntryRequest, hstRate: number, lastO
   return { ...base, category: CATEGORIES[0], vendor: '', total: '', hstRate: text(hstRate), litres: '', pricePerLitre: '', odometer: '', fullTank: 'true' };
 }
 
-export default function EntryModal({ request, hstRate, lastOdometer, vehicleCostPerKm, onSave, onClose }: Props) {
+export default function EntryModal({ request, hstRate, lastOdometer, vehicleCostPerKm, onSave, shifts, onSaveShifts, onClose }: Props) {
   const [kind, setKind] = useState<EntryKind>(request.kind);
   const [form, setForm] = useState<Form>(() => initialForm(request, hstRate, lastOdometer));
   const [error, setError] = useState('');
@@ -48,6 +51,7 @@ export default function EntryModal({ request, hstRate, lastOdometer, vehicleCost
   const scanning = useRef(false);
   const generation = useRef(0);
   const editing = Boolean(request.entry);
+  const [bulk, setBulk] = useState<File[] | null>(null);
 
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -161,6 +165,19 @@ export default function EntryModal({ request, hstRate, lastOdometer, vehicleCost
     </label>
   );
 
+  const pickFiles = (files: File[]) => {
+    if (kind === 'shift' && !editing && files.length > 1) setBulk(files);
+    else if (files[0]) void scan(files[0]);
+  };
+
+  if (bulk) {
+    return (
+      <Modal title={`Import ${bulk.length} screenshots`} onClose={onClose}>
+        <BulkImport files={bulk} existing={shifts} onSave={onSaveShifts} onCancel={() => setBulk(null)} />
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={editing ? 'Edit entry' : 'New entry'} onClose={onClose}>
       {!editing && (
@@ -176,10 +193,10 @@ export default function EntryModal({ request, hstRate, lastOdometer, vehicleCost
       {kind !== 'mileage' && (
         <div className={s.scan}>
           <label className="btn">
-            <ScanLine size={16} /> {kind === 'shift' ? 'Scan earnings screenshot' : 'Scan receipt photo'}
-            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void scan(f); e.target.value = ''; }} />
+            <ScanLine size={16} /> {kind === 'shift' ? editing ? 'Scan earnings screenshot' : 'Scan screenshots' : 'Scan receipt photo'}
+            <input type="file" accept="image/*" multiple={kind === 'shift' && !editing} hidden onChange={(e) => { pickFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
           </label>
-          <span className="muted">or paste an image</span>
+          <span className="muted">{kind === 'shift' && !editing ? 'Choose one or several, or paste an image' : 'or paste an image'}</span>
           {scanState && <p role="status">{scanState}</p>}
           {rawText && <details><summary>Text that was read</summary><pre>{rawText}</pre></details>}
         </div>

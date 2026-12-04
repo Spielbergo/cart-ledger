@@ -6,6 +6,8 @@ export const defaultSettings: Settings = {
   dailyTarget: 100,
   weeklyTarget: 500,
   phoneBusinessPct: 50,
+  fuelL100: 0,
+  fuelPrice: 0,
   hstRegistered: false,
   odometers: {},
 };
@@ -36,7 +38,7 @@ export function parseData(raw: unknown): AppData {
   if (!o || o.version !== 1) throw new Error('This is not a CartLedger version 1 backup.');
   const s = o.settings ?? {};
   const settings: Settings = { ...defaultSettings, odometers: {} };
-  for (const key of ['hstRate', 'dailyTarget', 'weeklyTarget', 'phoneBusinessPct'] as const) if (n(s[key])) settings[key] = s[key];
+  for (const key of ['hstRate', 'dailyTarget', 'weeklyTarget', 'phoneBusinessPct', 'fuelL100', 'fuelPrice'] as const) if (n(s[key])) settings[key] = s[key];
   settings.hstRegistered = s.hstRegistered === true;
   for (const [year, v] of Object.entries<any>(s.odometers ?? {})) {
     settings.odometers[year] = { start: n(v?.start) ? v.start : null, current: n(v?.current) ? v.current : null };

@@ -56,6 +56,7 @@ To make Google more reliable, serve the Firebase sign-in helper from your own do
 - Daily net: gross, minus business km x (year's vehicle costs / total km), minus the business share of other expenses paid that day.
   Without start and current odometer readings, vehicle costs are left out of net.
 - Fuel economy: full tank to full tank, using odometer readings entered with fuel purchases.
+- With a car consumption entered on Insights, daily net costs fuel as km x L/100km x price. Tax figures still use receipts.
 - Weekday figures average per day worked. Window and store figures average per shift.
 - Dates newer than 7 days use Open-Meteo forecast data and are replaced later by archive data.
 

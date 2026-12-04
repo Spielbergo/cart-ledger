@@ -22,20 +22,39 @@ export interface ReceiptScan {
   vendor?: string;
 }
 
-/** The image stays in the browser. Tesseract downloads its engine and English data from a CDN on first use. */
-export async function recognize(image: Blob, onProgress: (p: number) => void): Promise<string> {
+/**
+ * Reads images one after another with a single engine. A failed image gives null and the rest continue.
+ * Images stay in the browser. Tesseract downloads its engine and English data from a CDN on first use.
+ */
+export async function recognizeAll(images: Blob[], onProgress: (index: number, p: number) => void): Promise<(string | null)[]> {
   const { createWorker } = await import('tesseract.js');
+  let current = 0;
   const worker = await createWorker('eng', 1, {
     logger: (m: { status: string; progress: number }) => {
-      if (m.status === 'recognizing text') onProgress(m.progress);
+      if (m.status === 'recognizing text') onProgress(current, m.progress);
     },
   });
   try {
-    const { data } = await worker.recognize(image);
-    return data.text;
+    const texts: (string | null)[] = [];
+    for (const image of images) {
+      onProgress(current, 0);
+      try {
+        texts.push((await worker.recognize(image)).data.text);
+      } catch {
+        texts.push(null);
+      }
+      current++;
+    }
+    return texts;
   } finally {
     await worker.terminate();
   }
+}
+
+export async function recognize(image: Blob, onProgress: (p: number) => void): Promise<string> {
+  const [text] = await recognizeAll([image], (_, p) => onProgress(p));
+  if (text === null) throw new Error('The image could not be read.');
+  return text;
 }
 
 const MONEY = /([-−–]\s*)?\$\s*([-−–]\s*)?(\d{1,3}(?:,\d{3})+|\d+)\s?[.,]\s?(\d{2})(?!\d)/g;

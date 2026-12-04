@@ -36,6 +36,8 @@ export interface YearContext {
   /** Vehicle running cost per km driven, which is also true cost per business km. */
   vehicleCostPerKm: number;
   fuelCostPerBusinessKm: number | null;
+  /** Set when fuel cost comes from the hand-entered consumption instead of receipts. */
+  fuelEstimate: { l100: number; price: number } | null;
   odometerWarning: string | null;
 }
 
@@ -62,14 +64,24 @@ export function yearContext(data: AppData, year: string): YearContext {
   const fuelCost = sum(expenses.filter((e) => e.category === 'Fuel / Gas'), (e) => costOf(e, registered));
   // Without total km we cannot split personal driving, so no per-km vehicle cost is guessed.
   const denominator = totalKm === null ? null : Math.max(totalKm, businessKm);
+  const actualPerKm = denominator ? vehicleCost / denominator : 0;
+  // With a hand-entered consumption, fuel is costed per km driven. Receipts then only supply the price.
+  const litres = sum(expenses.filter((e) => e.category === 'Fuel / Gas' && e.litres), (e) => e.litres as number);
+  const litreCost = sum(expenses.filter((e) => e.category === 'Fuel / Gas' && e.litres), (e) => costOf(e, registered));
+  const { fuelL100, fuelPrice, hstRate } = data.settings;
+  const price = fuelPrice > 0 ? fuelPrice / (registered ? 1 + hstRate / 100 : 1) : litres > 0 ? litreCost / litres : 0;
+  const fuelEstimate = fuelL100 > 0 && price > 0 ? { l100: fuelL100, price } : null;
+  const estimatedFuelPerKm = fuelEstimate ? (fuelEstimate.l100 / 100) * fuelEstimate.price : 0;
+  const otherPerKm = denominator ? (vehicleCost - fuelCost) / denominator : 0;
   return {
     year,
     businessKm,
     totalKm,
     businessPct,
     vehicleCost,
-    vehicleCostPerKm: denominator ? vehicleCost / denominator : 0,
-    fuelCostPerBusinessKm: denominator && fuelCost > 0 ? fuelCost / denominator : null,
+    vehicleCostPerKm: fuelEstimate ? estimatedFuelPerKm + otherPerKm : actualPerKm,
+    fuelCostPerBusinessKm: fuelEstimate ? estimatedFuelPerKm : denominator && fuelCost > 0 ? fuelCost / denominator : null,
+    fuelEstimate,
     odometerWarning,
   };
 }
@@ -306,4 +318,41 @@ export function taxSummary(data: AppData, year: string) {
     benchmark: perKmBenchmark(ctx.businessKm),
     byCategory,
   };
+}
+
+/** Net, gross, hours and km for each of the last `count` weeks (Monday start), oldest first. */
+export function weeklyTrend(days: Map<string, DaySummary>, today: string, count = 12) {
+  const thisMonday = addDays(today, -weekdayIndex(today));
+  return Array.from({ length: count }, (_, i) => {
+    const start = addDays(thisMonday, -7 * (count - 1 - i));
+    const week = Array.from({ length: 7 }, (_, d) => days.get(addDays(start, d))).filter((d): d is DaySummary => Boolean(d));
+    const hours = sum(week, (d) => d.hours);
+    return { start, net: sum(week, (d) => d.net), gross: sum(week, (d) => d.gross), hours, netHourly: ratio(sum(week.filter((d) => d.hours > 0), (d) => d.net), hours) };
+  });
+}
+
+/** Earnings by source for the latest months that have shifts. */
+export function monthlyMix(shifts: ShiftEntry[], count = 6) {
+  const months = [...new Set(shifts.map((s) => s.date.slice(0, 7)))].sort().slice(-count);
+  return months.map((month) => {
+    const list = shifts.filter((s) => s.date.startsWith(month));
+    return { month, values: [sum(list, (s) => s.batchPay), sum(list, (s) => s.tips), sum(list, (s) => s.boosts), sum(list, (s) => s.adjustments)] };
+  });
+}
+
+export const START_BUCKETS = ['Before noon', 'Noon to 5pm', '5pm onward'];
+
+/** Average gross per active hour for each weekday and start window. */
+export function heatmap(shifts: ShiftEntry[]) {
+  return WEEKDAYS.map((day, i) => ({
+    day,
+    cells: START_BUCKETS.map((_, b) => {
+      const list = shifts.filter((s) => {
+        if (!s.startTime || weekdayIndex(s.date) !== i || shiftHours(s) <= 0) return false;
+        const h = Number(s.startTime.slice(0, 2));
+        return b === (h >= 4 && h < 12 ? 0 : h >= 12 && h < 17 ? 1 : 2);
+      });
+      return { count: list.length, hourly: ratio(sum(list, shiftGross), sum(list, shiftHours)) };
+    }),
+  }));
 }

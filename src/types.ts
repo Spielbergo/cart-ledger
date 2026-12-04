@@ -61,6 +61,10 @@ export interface Settings {
   dailyTarget: number;
   weeklyTarget: number;
   phoneBusinessPct: number;
+  /** The car's consumption entered by hand, in L/100km. 0 means not set. */
+  fuelL100: number;
+  /** Pump price used with it, in $/L. 0 means use the average from receipts. */
+  fuelPrice: number;
   hstRegistered: boolean;
   odometers: Record<string, YearOdometer>;
 }

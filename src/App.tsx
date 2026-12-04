@@ -3,6 +3,7 @@ import { signOut, type User } from 'firebase/auth';
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'firebase/firestore';
 import { firebase } from './firebase';
 import { useCloudData } from './useCloudData';
+import { claimAutoReload, isStorageError } from './utils/recover';
 import { BarChart3, Calendar, Database, FileText, Plus, Receipt, Upload, Download } from 'lucide-react';
 import type { AnyEntry, AppData, DayWeather, EntryKind, ExpenseEntry, MileageEntry, Settings, ShiftEntry } from './types';
 import { buildDays, yearContext } from './utils/analytics';
@@ -39,6 +40,12 @@ export default function App({ user }: { user: User }) {
   const [weatherError, setWeatherError] = useState('');
   const [retry, setRetry] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // A failed local database stops the live listeners for good; only a fresh page restarts them.
+  // Reload automatically only before the app has opened, so a half-typed form is never thrown away.
+  useEffect(() => {
+    if (!ready && isStorageError(syncError) && claimAutoReload()) window.location.reload();
+  }, [ready, syncError]);
 
   useEffect(() => saveWeatherCache(weather), [weather]);
 
@@ -128,7 +135,7 @@ export default function App({ user }: { user: User }) {
     const { auth, db } = firebase!;
     // Offline writes never confirm, so give up waiting after a few seconds and ask.
     const synced = await Promise.race([
-      waitForPendingWrites(db).then(() => true),
+      waitForPendingWrites(db).then(() => true, () => false),
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000)),
     ]);
     if (!synced && !window.confirm('Some changes have not reached the cloud and will be lost. Sign out anyway?')) return;
@@ -146,7 +153,13 @@ export default function App({ user }: { user: User }) {
     return (
       <main className="auth">
         <p>{syncError || 'Loading your records...'}</p>
-        {syncError && <button className="btn" onClick={() => void logOut()}>Sign out</button>}
+        {syncError && (
+          <>
+            <button className="btn primary" onClick={() => window.location.reload()}>Reload</button>
+            {isStorageError(syncError) && <p className="muted">You are still signed in. If reloading does not help, close the app completely and open it again.</p>}
+            <button className="btn" onClick={() => void logOut()}>Sign out</button>
+          </>
+        )}
       </main>
     );
   }
@@ -180,7 +193,9 @@ export default function App({ user }: { user: User }) {
       </nav>
 
       {message && <p className="notice" role="status">{message} <button className="btn small" onClick={() => setMessage('')}>Dismiss</button></p>}
-      {syncError && <p className="notice error" role="alert">{syncError}</p>}
+      {syncError && (
+        <p className="notice error" role="alert">{syncError} <button className="btn small" onClick={() => window.location.reload()}>Reload</button></p>
+      )}
       {weatherError && (
         <p className="notice" role="alert">{weatherError} <button className="btn small" onClick={() => { setWeatherError(''); setRetry((r) => r + 1); }}>Retry</button></p>
       )}
@@ -216,6 +231,13 @@ export default function App({ user }: { user: User }) {
           lastOdometer={lastOdometer}
           vehicleCostPerKm={(date) => yearContext(data, date.slice(0, 4)).vehicleCostPerKm}
           onSave={onSave}
+          shifts={data.shifts}
+          onSaveShifts={(entries) => {
+            change((d) => ({ ...d, shifts: [...d.shifts, ...entries] }));
+            setMonth(entries.map((e) => e.date).sort()[entries.length - 1].slice(0, 7));
+            setMessage(`Added ${entries.length} shift${entries.length === 1 ? '' : 's'}.`);
+            setRequest(null);
+          }}
           onClose={() => setRequest(null)}
         />
       )}

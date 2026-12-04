@@ -3,6 +3,7 @@ import type { AppData, DayWeather, Settings } from '../types';
 import { byStore, byWeather, byWeekday, byWindow, fuelEfficiency, pacing, yearContext, type DaySummary, type GroupStat } from '../utils/analytics';
 import { money, num, pct, todayISO } from '../utils/format';
 import { BarList } from './Charts';
+import TrendCharts from './TrendCharts';
 import s from './AnalyticsDashboard.module.css';
 
 interface Props {
@@ -87,14 +88,33 @@ export default function AnalyticsDashboard({ data, days, weather, onSettings }: 
       <p className="muted">
         Projection assumes the rest of the month matches your daily average so far. Net subtracts business km at your yearly vehicle cost per km, plus the business share of other expenses.
       </p>
-      {ctx.odometerWarning && <p className="notice">{ctx.odometerWarning} Until then, net figures may leave out vehicle costs.</p>}
+      {ctx.odometerWarning && <p className="notice">{ctx.odometerWarning} Until then, net figures may leave out {ctx.fuelEstimate ? 'maintenance and washes' : 'vehicle costs'}.</p>}
 
-      <div className="stats">
-        <div><small>Fuel economy</small><strong className="num">{fuel ? `${num(fuel.l100)} L/100km` : 'n/a'}</strong></div>
-        <div><small>Fuel cost per business km</small><strong className="num">{ctx.fuelCostPerBusinessKm === null ? 'n/a' : `$${num(ctx.fuelCostPerBusinessKm, 3)}`}</strong></div>
-        <div><small>Vehicle cost per business km</small><strong className="num">{ctx.totalKm === null ? 'n/a' : `$${num(ctx.vehicleCostPerKm, 3)}`}</strong></div>
+      <h2>Your car's fuel use</h2>
+      <div className="grid2">
+        {([['fuelL100', 'Fuel consumption (L/100km)', 'e.g. 8.5'], ['fuelPrice', 'Gas price ($/L)', 'Average of receipts']] as const).map(([key, label, hint]) => (
+          <label className="field" key={key}>
+            <span>{label}</span>
+            <input type="number" min="0" step="any" inputMode="decimal" placeholder={hint} value={data.settings[key] || ''} onChange={(e) => onSettings({ [key]: Math.max(0, Number(e.target.value)) })} />
+          </label>
+        ))}
       </div>
-      <p className="muted">Fuel economy needs two full-tank fills with odometer readings. Per-km costs cover {today.slice(0, 4)}.</p>
+      <div className="stats">
+        <div>
+          <small>Fuel economy {data.settings.fuelL100 > 0 ? '(entered)' : '(from fills)'}</small>
+          <strong className="num">{data.settings.fuelL100 > 0 ? `${num(data.settings.fuelL100)} L/100km` : fuel ? `${num(fuel.l100)} L/100km` : 'n/a'}</strong>
+        </div>
+        <div><small>Fuel cost per business km</small><strong className="num">{ctx.fuelCostPerBusinessKm === null ? 'n/a' : `$${num(ctx.fuelCostPerBusinessKm, 3)}`}</strong></div>
+        <div><small>Vehicle cost per business km</small><strong className="num">{ctx.totalKm === null && !ctx.fuelEstimate ? 'n/a' : `$${num(ctx.vehicleCostPerKm, 3)}`}</strong></div>
+      </div>
+      <p className="muted">
+        {ctx.fuelEstimate
+          ? `Daily net uses an estimate of ${num(ctx.fuelEstimate.l100)} L/100km at $${num(ctx.fuelEstimate.price, 3)}/L, applied to all of ${today.slice(0, 4)}.`
+          : data.settings.fuelL100 > 0
+            ? 'Enter a gas price, or log a fuel receipt with litres, to turn your consumption into a cost.'
+            : 'Enter your consumption above, or log two full-tank fills with odometer readings.'}{' '}
+        Your tax deduction always uses actual receipts.
+      </p>
 
       <h2>Best day of the week</h2>
       {bestDay && <p className={s.answer}>{bestDay.label} has your highest average net: {money(bestDay.avgNet)} per day worked.</p>}
@@ -122,6 +142,8 @@ export default function AnalyticsDashboard({ data, days, weather, onSettings }: 
       <BarList title="Average gross per shift" rows={stores.map((r) => ({ label: r.label, value: r.avgGross }))} format={money} />
       <StatTable rows={stores} first="Store" unit="Shifts" />
       <p className="muted">Faded rows have fewer than {MIN_SAMPLE} samples and are not used for the headline answers.</p>
+
+      <TrendCharts data={data} days={days} today={today} />
     </section>
   );
 }

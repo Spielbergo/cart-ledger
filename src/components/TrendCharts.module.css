@@ -1,0 +1,29 @@
+.card { --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #f2a600; margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); background: var(--card); min-width: 0; }
+:global(:root[data-theme='dark']) .card { --s0: #338ced; --s1: #e76624; --s2: #00a888; --s3: #d28e05; }
+.card figcaption { font-weight: 600; }
+.readout { margin: 2px 0 8px; font-size: 0.82rem; color: var(--muted); }
+.card svg { display: block; width: 100%; height: auto; overflow: visible; }
+.card svg text { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.card summary { margin-top: 8px; font-size: 0.82rem; cursor: pointer; }
+.grid { stroke: var(--line); stroke-width: 1; }
+.hit { fill: transparent; }
+.accent { fill: var(--accent); }
+.line { stroke: var(--accent); stroke-width: 2; }
+.dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 0.8rem; }
+.legend li { display: flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; }
+.mixRow { display: grid; grid-template-columns: 66px minmax(0, 1fr) 82px; gap: 8px; align-items: center; padding: 4px 0; font-size: 0.82rem; }
+.mixRow b { text-align: right; }
+.stack { display: flex; gap: 2px; height: 20px; }
+.stack button { height: 100%; padding: 0; border: 0; min-width: 2px; }
+.c0 { background: var(--s0); }
+.c1 { background: var(--s1); }
+.c2 { background: var(--s2); }
+.c3 { background: var(--s3); }
+.heat { display: grid; grid-template-columns: 44px repeat(3, minmax(0, 1fr)); gap: 2px; align-items: center; font-size: 0.78rem; text-align: center; }
+.heat button { min-height: 36px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+/* The drawing shrinks on phones, so its labels are set larger to stay readable. */
+@media (max-width: 560px) {
+  .card svg text { font-size: 22px; }
+}
